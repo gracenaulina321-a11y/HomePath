@@ -1,0 +1,8 @@
+{
+  "name": "Remix: HomePath - Hunian Modern \u0026 Nyaman",
+  "description": "Katalog perumahan modern dengan desain eksklusif, lokasi strategis, dan fasilitas lengkap untuk keluarga Anda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
