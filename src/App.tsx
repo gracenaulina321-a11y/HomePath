@@ -19,11 +19,21 @@ import {
 } from "lucide-react";
 
 const BROCHURE_URL = "/HomePath_E-Brochure_2026.html";
+const HOUSE_EXTERIOR_IMAGE = "/brochure-assets/house-exterior.png";
+const LIVING_ROOM_IMAGE = "/brochure-assets/living-room.png";
+const KITCHEN_IMAGE = "/brochure-assets/kitchen.png";
+const GARDEN_PLAYGROUND_IMAGE = "/brochure-assets/garden-playground.png";
 type AppView = "home" | "catalog" | "booking";
 type UnitTransactionStatus = "booked" | "soldOut";
 
 export default function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    try {
+      return localStorage.getItem("homepathSession") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [currentView, setCurrentView] = useState<AppView>("home");
   const [selectedHouseId, setSelectedHouseId] = useState<number | null>(null);
   const [bookingUnitIds, setBookingUnitIds] = useState<number[]>([]);
@@ -105,31 +115,31 @@ export default function App() {
     { 
       name: "Golden Boulevard Gateway", 
       desc: "Gerbang masuk utama megah bertema asri modern dilengkapi RFID gate, panel surya hijau, dan pos penjagaan terpadu 24 jam.", 
-      img: "/src/assets/images/house_exterior_luxury_1779175988839.png",
+      img: HOUSE_EXTERIOR_IMAGE,
       specs: ["Lebar Jalan: Row 16 Meter", "Sistem Keamanan: RFID Multi-Gate", "Pencahayaan: Panel Surya Mandiri"]
     },
     { 
       name: "Living Area & Family Hub", 
       desc: "Konsep open-floor plan istimewa berpencahayaan alami maksimal, dibingkai plafon tinggi 5.5 meter demi hantaran hawa harian sejuk.", 
-      img: "/src/assets/images/living_room_modern_1779176004614.png",
+      img: LIVING_ROOM_IMAGE,
       specs: ["Plafon Tinggi: 5.5 Meter", "Lantai: Homogeneous Tile 80x80", "Dinding: Aksen Wood-Slat Modern"]
     },
     { 
       name: "Creative Kitchen & Dining Workspace", 
       desc: "Dapur bersih bergaya Skandinavia yang berpadu serasi dengan fungsionalitas mini-bar dan ruang santap keluarga intim.", 
-      img: "/src/assets/images/kitchen_minimalist_1779176022574.png",
+      img: KITCHEN_IMAGE,
       specs: ["Material Meja: Solid Granite Counter", "Kabinet: Soft-Close Minimalis", "Fitur: Built-in Induction Cooker"]
     },
     { 
       name: "Sanctuary Master Suite Bedroom", 
       desc: "Rancangan kamar tidur utama super hangat berlapis parket kayu solid pilihan, menghadap pemandangan kolam relaksasi santai.", 
-      img: "/src/assets/images/living_room_modern_1779176004614.png",
+      img: LIVING_ROOM_IMAGE,
       specs: ["Lantai: Parquet Jati Pilihan", "Ukuran Kamar: Master King-Size", "Konektivitas: Smart AC & Ambient Light"]
     },
     { 
       name: "Private Backyard Garden & Playground", 
       desc: "Halaman belakang asri nan luas beratap kasa penyejuk, didedikasikan untuk ruang kreatif putra-putri bermain bebas kendaraan.", 
-      img: "/src/assets/images/housing_garden_playground_1779176039981.png",
+      img: GARDEN_PLAYGROUND_IMAGE,
       specs: ["Fasilitas: Arena Bermain Balita", "Eco-Drainage Floor System", "Teras: Decking Kayu Bengkirai"]
     },
   ];
@@ -210,7 +220,10 @@ export default function App() {
   };
 
   if (!isAuthenticated) {
-    return <Login onLogin={() => setIsAuthenticated(true)} />;
+    return <Login onLogin={() => {
+      localStorage.setItem("homepathSession", "true");
+      setIsAuthenticated(true);
+    }} />;
   }
 
   return (
@@ -227,6 +240,7 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
         onLogout={() => {
+          localStorage.removeItem("homepathSession");
           setIsAuthenticated(false);
           setCurrentView("home");
           setSelectedHouseId(null);
@@ -300,13 +314,13 @@ export default function App() {
                     className="relative z-10"
                   >
                     <img 
-                      src="/src/assets/images/living_room_modern_1779176004614.png" 
+                      src={LIVING_ROOM_IMAGE} 
                       alt="Interior" 
                       className="rounded-[3rem] w-full aspect-video object-cover shadow-2xl"
                     />
                     <div className="absolute -bottom-10 -right-10 hidden md:block">
                       <img 
-                        src="/src/assets/images/kitchen_minimalist_1779176022574.png" 
+                        src={KITCHEN_IMAGE} 
                         alt="Kitchen" 
                         className="rounded-[2rem] w-64 aspect-square object-cover border-[12px] border-brand-ink shadow-2xl"
                       />

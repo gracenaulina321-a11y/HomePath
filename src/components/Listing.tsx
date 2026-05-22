@@ -10,7 +10,7 @@ const houses = [
     beds: 3,
     baths: 2,
     sqft: 120,
-    image: "/src/assets/images/living_room_modern_1779176004614.png",
+    image: "/brochure-assets/living-room.png",
     tag: "Terlaris",
   },
   {
@@ -21,7 +21,7 @@ const houses = [
     beds: 4,
     baths: 3,
     sqft: 185,
-    image: "/src/assets/images/kitchen_minimalist_1779176022574.png",
+    image: "/brochure-assets/kitchen.png",
     tag: "Modern",
   },
   {
@@ -32,7 +32,7 @@ const houses = [
     beds: 3,
     baths: 2,
     sqft: 145,
-    image: "/src/assets/images/housing_garden_playground_1779176039981.png",
+    image: "/brochure-assets/garden-playground.png",
     tag: "Asri",
   },
 ];

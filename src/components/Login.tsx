@@ -6,6 +6,28 @@ interface LoginProps {
   onLogin: () => void;
 }
 
+type StoredUser = {
+  name?: string;
+  email: string;
+  password: string;
+};
+
+const DEMO_USERS: StoredUser[] = [
+  { name: "Demo HomePath", email: "user@gmail.com", password: "password123" },
+];
+
+const normalizeEmail = (value: string) => value.trim().toLowerCase();
+
+const getStoredUsers = (): StoredUser[] => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("registeredUsers") || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    localStorage.removeItem("registeredUsers");
+    return [];
+  }
+};
+
 export default function Login({ onLogin }: LoginProps) {
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
@@ -17,12 +39,16 @@ export default function Login({ onLogin }: LoginProps) {
 
   // Load remembered credentials on mount
   useEffect(() => {
-    const saved = localStorage.getItem("rememberedUser");
-    if (saved) {
-      const { email: savedEmail, password: savedPassword } = JSON.parse(saved);
-      setEmail(savedEmail);
-      setPassword(savedPassword);
-      setRememberMe(true);
+    try {
+      const saved = localStorage.getItem("rememberedUser");
+      if (saved) {
+        const { email: savedEmail, password: savedPassword } = JSON.parse(saved);
+        setEmail(savedEmail);
+        setPassword(savedPassword);
+        setRememberMe(true);
+      }
+    } catch {
+      localStorage.removeItem("rememberedUser");
     }
   }, []);
 
@@ -51,7 +77,9 @@ export default function Login({ onLogin }: LoginProps) {
     e.preventDefault();
     setError("");
 
-    if (!email.includes("@")) {
+    const normalizedEmail = normalizeEmail(email);
+
+    if (!normalizedEmail.includes("@")) {
       setError("Alamat email tidak valid (harus mengandung '@').");
       return;
     }
@@ -63,27 +91,26 @@ export default function Login({ onLogin }: LoginProps) {
       }
       if (name && email && password) {
         // Mock save registered user
-        const users = JSON.parse(localStorage.getItem("registeredUsers") || "[]");
-        if (users.find((u: any) => u.email === email)) {
+        const users = getStoredUsers();
+        const existingUser = users.find((u) => normalizeEmail(u.email) === normalizedEmail);
+        if (existingUser) {
           setError("Email sudah terdaftar.");
           return;
         }
-        users.push({ name, email, password });
+        users.push({ name, email: normalizedEmail, password });
         localStorage.setItem("registeredUsers", JSON.stringify(users));
+        setEmail(normalizedEmail);
         setShowSuccess(true);
       }
     } else {
       if (email && password) {
-        // Validate against registered users
-        const users = JSON.parse(localStorage.getItem("registeredUsers") || "[]");
-        const user = users.find((u: any) => u.email === email && u.password === password);
-        
-        // Allow a default login for testing: user@gmail.com / password123
-        const isDefault = email === "user@gmail.com" && password === "password123";
+        // Validate against the demo account plus users registered on this domain.
+        const users = [...DEMO_USERS, ...getStoredUsers()];
+        const user = users.find((u) => normalizeEmail(u.email) === normalizedEmail && u.password === password);
 
-        if (user || isDefault) {
+        if (user) {
           if (rememberMe) {
-            localStorage.setItem("rememberedUser", JSON.stringify({ email, password }));
+            localStorage.setItem("rememberedUser", JSON.stringify({ email: normalizedEmail, password }));
           } else {
             localStorage.removeItem("rememberedUser");
           }
@@ -176,7 +203,7 @@ export default function Login({ onLogin }: LoginProps) {
           className="absolute inset-0"
         >
           <img 
-            src="/src/assets/images/house_exterior_luxury_1779175988839.png" 
+            src="/brochure-assets/house-exterior.png" 
             alt="Luxury House" 
             className="w-full h-full object-cover"
           />
@@ -228,7 +255,7 @@ export default function Login({ onLogin }: LoginProps) {
         {/* Mobile Backdrop Image */}
         <div className="absolute inset-0 lg:hidden opacity-5 pointer-events-none">
           <img 
-            src="/src/assets/images/house_exterior_luxury_1779175988839.png" 
+            src="/brochure-assets/house-exterior.png" 
             alt="House" 
             className="w-full h-full object-cover"
           />

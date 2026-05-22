@@ -13,7 +13,7 @@ export default function Hero({ onViewChange, onOpenVirtualTour }: HeroProps) {
       <div className="absolute inset-0 z-0">
         <div className="absolute inset-0 bg-brand-ink/40 z-10" />
         <img
-          src="/src/assets/images/house_exterior_luxury_1779175988839.png"
+          src="/brochure-assets/house-exterior.png"
           alt="Luxury House"
           className="w-full h-full object-cover scale-105"
         />

@@ -66,6 +66,11 @@ interface TourSlide {
   img: string;
 }
 
+const HOUSE_EXTERIOR_IMAGE = "/brochure-assets/house-exterior.png";
+const LIVING_ROOM_IMAGE = "/brochure-assets/living-room.png";
+const KITCHEN_IMAGE = "/brochure-assets/kitchen.png";
+const GARDEN_PLAYGROUND_IMAGE = "/brochure-assets/garden-playground.png";
+
 const plotAvailabilityMeta: Record<PlotAvailability, {
   label: string;
   cellClass: string;
@@ -106,7 +111,7 @@ export const housesCatalog: House[] = [
     floors: 2,
     electricity: "2200 VA",
     garage: "1 Mobil",
-    image: "/src/assets/images/living_room_modern_1779176004614.png",
+    image: LIVING_ROOM_IMAGE,
     tag: "Terlaris",
     description: "Hunian modern minimalis yang cocok untuk keluarga muda, terletak di lokasi strategis BSD Sektor 1 yang dekat dengan akses komuter dan sekolah berkualitas."
   },
@@ -123,7 +128,7 @@ export const housesCatalog: House[] = [
     floors: 2,
     electricity: "3500 VA",
     garage: "2 Mobil",
-    image: "/src/assets/images/kitchen_minimalist_1779176022574.png",
+    image: KITCHEN_IMAGE,
     tag: "Modern",
     description: "Tipe hunian modern dengan area ruang tamu luas, detail material elegan, dan taman privasi belakang yang asri. Dirancang untuk kenyamanan keluarga."
   },
@@ -140,7 +145,7 @@ export const housesCatalog: House[] = [
     floors: 2,
     electricity: "2200 VA",
     garage: "1 Mobil",
-    image: "/src/assets/images/housing_garden_playground_1779176039981.png",
+    image: GARDEN_PLAYGROUND_IMAGE,
     tag: "Asri",
     description: "Menghadirkan harmoni alam tropis dengan konsep rancang bangun modern-tropis. Hemat energi dengan penataan ventilasi silang yang sangat alami."
   },
@@ -157,7 +162,7 @@ export const housesCatalog: House[] = [
     floors: 3,
     electricity: "5500 VA",
     garage: "3 Mobil",
-    image: "/src/assets/images/house_exterior_luxury_1779175988839.png",
+    image: HOUSE_EXTERIOR_IMAGE,
     tag: "Mewah",
     description: "Masterpiece real estate dengan desain neo-klasik elegan, area spa pribadi, private pool, serta fitur Smart Security tercanggih."
   },
@@ -174,7 +179,7 @@ export const housesCatalog: House[] = [
     floors: 1,
     electricity: "1300 VA",
     garage: "1 Mobil",
-    image: "/src/assets/images/living_room_modern_1779176004614.png",
+    image: LIVING_ROOM_IMAGE,
     tag: "Terlaris",
     description: "Smart compact house dengan denah fungsional tinggi yang memaksimalkan sirkulasi udara dan intensitas cahaya matahari pagi."
   },
@@ -191,7 +196,7 @@ export const housesCatalog: House[] = [
     floors: 2,
     electricity: "4400 VA",
     garage: "2 Mobil",
-    image: "/src/assets/images/kitchen_minimalist_1779176022574.png",
+    image: KITCHEN_IMAGE,
     tag: "Modern",
     description: "Dilengkapi dengan sistem otomatisasi hunian termutakhir di lokasi komersial prima, memudahkan mobilitas dinamis harian Anda."
   }
@@ -379,18 +384,18 @@ const unsplashImage = (photoId: string) =>
   `https://images.unsplash.com/${photoId}?auto=format&fit=crop&fm=jpg&q=80&w=1800`;
 
 const defaultTourSlides: TourSlide[] = [
-  { name: "Fasad Depan", desc: "Desain arsitektur modern & asri", img: "/src/assets/images/house_exterior_luxury_1779175988839.png" },
-  { name: "Ruang Keluarga", desc: "Sumbu kebersamaan yang hangat", img: "/src/assets/images/living_room_modern_1779176004614.png" },
-  { name: "Dapur Minimalis", desc: "Penataan efisien siap pakai", img: "/src/assets/images/kitchen_minimalist_1779176022574.png" },
-  { name: "Taman Belakang", desc: "Area bermain & bersantai pribadi", img: "/src/assets/images/housing_garden_playground_1779176039981.png" },
+  { name: "Fasad Depan", desc: "Desain arsitektur modern & asri", img: HOUSE_EXTERIOR_IMAGE },
+  { name: "Ruang Keluarga", desc: "Sumbu kebersamaan yang hangat", img: LIVING_ROOM_IMAGE },
+  { name: "Dapur Minimalis", desc: "Penataan efisien siap pakai", img: KITCHEN_IMAGE },
+  { name: "Taman Belakang", desc: "Area bermain & bersantai pribadi", img: GARDEN_PLAYGROUND_IMAGE },
 ];
 
 const houseTourSlides: Record<number, TourSlide[]> = {
   1: [
-    { name: "Fasad Depan", desc: "Fasad tropis terang dengan taman depan yang lapang", img: "/src/assets/images/house_exterior_luxury_1779175988839.png" },
-    { name: "Ruang Keluarga", desc: "Ruang keluarga hangat dengan bukaan kaca menghadap hijau", img: "/src/assets/images/living_room_modern_1779176004614.png" },
-    { name: "Dapur Minimalis", desc: "Dapur kayu terang dengan island marmer fungsional", img: "/src/assets/images/kitchen_minimalist_1779176022574.png" },
-    { name: "Taman Belakang", desc: "Area bermain dan taman keluarga yang ramah anak", img: "/src/assets/images/housing_garden_playground_1779176039981.png" },
+    { name: "Fasad Depan", desc: "Fasad tropis terang dengan taman depan yang lapang", img: HOUSE_EXTERIOR_IMAGE },
+    { name: "Ruang Keluarga", desc: "Ruang keluarga hangat dengan bukaan kaca menghadap hijau", img: LIVING_ROOM_IMAGE },
+    { name: "Dapur Minimalis", desc: "Dapur kayu terang dengan island marmer fungsional", img: KITCHEN_IMAGE },
+    { name: "Taman Belakang", desc: "Area bermain dan taman keluarga yang ramah anak", img: GARDEN_PLAYGROUND_IMAGE },
   ],
   2: [
     { name: "Fasad Depan", desc: "Fasad beton modern dengan taman zen dan kolam reflektif", img: unsplashImage("photo-1758448756207-54505680d130") },
@@ -414,7 +419,7 @@ const houseTourSlides: Record<number, TourSlide[]> = {
     { name: "Fasad Depan", desc: "Cluster hijau di lereng tropis dengan balkon terbuka", img: unsplashImage("photo-1768348256583-129b0cc812c2") },
     { name: "Ruang Keluarga", desc: "Ruang keluarga minimalis dengan jendela besar dan sofa nyaman", img: unsplashImage("photo-1757924461488-ef9ad0670978") },
     { name: "Dapur Minimalis", desc: "Dapur compact modern dengan island dan kabinet bersih", img: unsplashImage("photo-1771862956369-c840b0a1fc9d") },
-    { name: "Taman Belakang", desc: "Area taman belakang mungil untuk bersantai harian", img: "/src/assets/images/housing_garden_playground_1779176039981.png" },
+    { name: "Taman Belakang", desc: "Area taman belakang mungil untuk bersantai harian", img: GARDEN_PLAYGROUND_IMAGE },
   ],
   6: [
     { name: "Fasad Depan", desc: "Fasad modern berbingkai kaca dengan halaman hijau", img: unsplashImage("photo-1758448756207-54505680d130") },
