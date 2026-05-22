@@ -10,6 +10,7 @@ import Footer from "./components/Footer";
 import AIChat from "./components/AIChat";
 import Login from "./components/Login";
 import KatalogLengkap from "./components/KatalogLengkap";
+import Booking from "./components/Booking";
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
@@ -17,10 +18,16 @@ import {
   Download, CheckCircle2, MessageSquare, ArrowRight, Play 
 } from "lucide-react";
 
+const BROCHURE_URL = "/HomePath_E-Brochure_2026.html";
+type AppView = "home" | "catalog" | "booking";
+type UnitTransactionStatus = "booked" | "soldOut";
+
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [currentView, setCurrentView] = useState<"home" | "catalog">("home");
+  const [currentView, setCurrentView] = useState<AppView>("home");
   const [selectedHouseId, setSelectedHouseId] = useState<number | null>(null);
+  const [bookingUnitIds, setBookingUnitIds] = useState<number[]>([]);
+  const [unitTransactionStatus, setUnitTransactionStatus] = useState<Record<number, UnitTransactionStatus>>({});
 
   // Modal Interactive States
   const [showConsultModal, setShowConsultModal] = useState(false);
@@ -135,28 +142,30 @@ export default function App() {
     { icon: Globe, title: "Lokasi Strategis", desc: "Akses mudah ke pusat niaga, stasiun komuter, dan sarana medis." },
   ];
 
-  // Simulate brochure download progress
+  // Simulate brochure preparation progress before showing the actual brochure file.
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (showBrochureModal && downloadProgress < 100) {
+    let interval: ReturnType<typeof setInterval> | undefined;
+
+    if (showBrochureModal && !downloadFinished) {
       interval = setInterval(() => {
         setDownloadProgress((prev) => {
-          if (prev >= 100) {
+          const nextProgress = Math.min(prev + 10, 100);
+
+          if (nextProgress === 100) {
             setDownloadFinished(true);
-            // Auto close after showing checkmark
-            setTimeout(() => {
-              setShowBrochureModal(false);
-              setDownloadProgress(0);
-              setDownloadFinished(false);
-            }, 3000);
-            return 100;
           }
-          return prev + 10;
+
+          return nextProgress;
         });
       }, 200);
     }
-    return () => clearInterval(interval);
-  }, [showBrochureModal, downloadProgress]);
+
+    return () => {
+      if (interval) {
+        clearInterval(interval);
+      }
+    };
+  }, [showBrochureModal, downloadFinished]);
 
   const handleConsultSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -194,6 +203,12 @@ export default function App() {
     setShowBrochureModal(true);
   };
 
+  const closeBrochureModal = () => {
+    setShowBrochureModal(false);
+    setDownloadProgress(0);
+    setDownloadFinished(false);
+  };
+
   if (!isAuthenticated) {
     return <Login onLogin={() => setIsAuthenticated(true)} />;
   }
@@ -206,9 +221,10 @@ export default function App() {
         currentView={currentView} 
         onViewChange={(v) => {
           setCurrentView(v);
-          if (v === "home") {
+          if (v !== "catalog") {
             setSelectedHouseId(null);
           }
+          window.scrollTo({ top: 0, behavior: "smooth" });
         }}
         onLogout={() => {
           setIsAuthenticated(false);
@@ -363,6 +379,26 @@ export default function App() {
               </div>
             </section>
           </motion.div>
+        ) : currentView === "booking" ? (
+          <motion.div
+            key="booking-view"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.4 }}
+          >
+            <Booking
+              bookingUnitIds={bookingUnitIds}
+              onBookingUnitIdsChange={setBookingUnitIds}
+              unitTransactionStatus={unitTransactionStatus}
+              onUnitTransactionStatusChange={setUnitTransactionStatus}
+              onBack={() => {
+                setCurrentView("catalog");
+                setSelectedHouseId(null);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          </motion.div>
         ) : (
           <motion.div
             key="catalog-view"
@@ -373,6 +409,18 @@ export default function App() {
           >
             {/* Catalog Page */}
             <KatalogLengkap 
+              onUnitBooked={(houseId) => {
+                setBookingUnitIds((currentIds) => (
+                  currentIds.includes(houseId) ? currentIds : [...currentIds, houseId]
+                ));
+              }}
+              unitTransactionStatus={unitTransactionStatus}
+              onUnitTransactionStatusChange={setUnitTransactionStatus}
+              onOpenBooking={() => {
+                setCurrentView("booking");
+                setSelectedHouseId(null);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
               onBack={() => {
                 setCurrentView("home");
                 setSelectedHouseId(null);
@@ -646,7 +694,7 @@ export default function App() {
             >
               {/* Manual Close if stuck */}
               <button 
-                onClick={() => setShowBrochureModal(false)}
+                onClick={closeBrochureModal}
                 className="absolute top-6 right-6 text-brand-ink/30 hover:text-brand-terracotta"
               >
                 <X className="w-5 h-5" />
@@ -657,17 +705,34 @@ export default function App() {
               </div>
 
               <h3 className="serif text-3xl font-light text-brand-ink mb-2">Mengunduh <span className="italic text-brand-terracotta">Brosur</span></h3>
-              <p className="text-[10px] uppercase font-bold tracking-widest text-brand-ink/40 mb-6">HomePath_E-Brochure_2026.pdf</p>
+              <p className="text-[10px] uppercase font-bold tracking-widest text-brand-ink/40 mb-6">HomePath_E-Brochure_2026.html</p>
 
               {downloadFinished ? (
                 <motion.div 
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="text-brand-teal flex flex-col items-center gap-2 py-4"
+                  className="text-brand-teal flex flex-col items-center gap-4 py-4"
                 >
                   <CheckCircle2 className="w-10 h-10" />
                   <span className="font-serif font-bold italic text-lg text-brand-ink">Berhasil Terunduh!</span>
-                  <span className="text-[10px] uppercase tracking-wide font-bold text-brand-teal/70">Cek folder download di ponsel anda</span>
+                  <span className="text-[10px] uppercase tracking-wide font-bold text-brand-teal/70">Brosur digital siap dibuka</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full pt-2">
+                    <a
+                      href={BROCHURE_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="bg-brand-teal text-white px-5 py-4 rounded-full text-[10px] uppercase tracking-widest font-bold hover:bg-brand-ink transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Play className="w-3.5 h-3.5" /> Buka Brosur
+                    </a>
+                    <a
+                      href={BROCHURE_URL}
+                      download="HomePath_E-Brochure_2026.html"
+                      className="bg-white border border-brand-beige text-brand-ink/80 px-5 py-4 rounded-full text-[10px] uppercase tracking-widest font-bold hover:bg-brand-beige/20 transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Unduh File
+                    </a>
+                  </div>
                 </motion.div>
               ) : (
                 <div className="space-y-4">

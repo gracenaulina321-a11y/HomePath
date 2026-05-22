@@ -47,7 +47,7 @@ export default function Hero({ onViewChange, onOpenVirtualTour }: HeroProps) {
                 onClick={onOpenVirtualTour}
                 className="bg-white/10 backdrop-blur-md border border-white/20 text-brand-paper px-8 py-5 rounded-full text-xs uppercase tracking-widest font-bold hover:bg-white/25 transition-all text-center flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Play className="w-4 h-4 text-brand-terracotta fill-brand-terracotta shrink-0 animate-pulse" /> Play Virtual Tour
+                <Play className="w-4 h-4 text-brand-terracotta fill-brand-terracotta shrink-0 animate-pulse" />priview unit
               </button>
             </div>
 

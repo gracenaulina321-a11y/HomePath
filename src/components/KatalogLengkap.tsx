@@ -1,11 +1,14 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
   Search, BedDouble, Bath, Square, MapPin, ArrowLeft, 
-  Sparkles, Check, Phone, FileText, Compass, X, ArrowRight, ShieldCheck, CreditCard 
+  Check, Phone, FileText, Compass, X, ArrowRight, ShieldCheck, CreditCard 
 } from "lucide-react";
 
-interface House {
+export type PlotAvailability = "available" | "booked" | "soldOut";
+export type PlotTransactionStatus = Exclude<PlotAvailability, "available">;
+
+export interface House {
   id: number;
   title: string;
   price: string;
@@ -20,6 +23,7 @@ interface House {
   garage: string;
   image: string;
   tag: string;
+  transactionStatus?: PlotTransactionStatus;
   description: string;
 }
 
@@ -47,13 +51,48 @@ interface LandPlot {
   };
 }
 
+type LandPlotWithAvailability = LandPlot & {
+  availability: PlotAvailability;
+};
+
+type HousingKavling = House & {
+  availability: PlotAvailability;
+  block: string;
+};
+
 interface TourSlide {
   name: string;
   desc: string;
   img: string;
 }
 
-const housesCatalog: House[] = [
+const plotAvailabilityMeta: Record<PlotAvailability, {
+  label: string;
+  cellClass: string;
+  badgeClass: string;
+  dotClass: string;
+}> = {
+  available: {
+    label: "Tersedia",
+    cellClass: "bg-emerald-500 text-white border-emerald-400 shadow-lg shadow-emerald-950/20",
+    badgeClass: "bg-emerald-500 text-white border-emerald-400",
+    dotClass: "bg-emerald-500",
+  },
+  booked: {
+    label: "Sudah Booking",
+    cellClass: "bg-amber-400 text-brand-ink border-amber-300 shadow-lg shadow-amber-950/20",
+    badgeClass: "bg-amber-400 text-brand-ink border-amber-300",
+    dotClass: "bg-amber-400",
+  },
+  soldOut: {
+    label: "Sold Out",
+    cellClass: "bg-red-600 text-white border-red-500 shadow-lg shadow-red-950/20",
+    badgeClass: "bg-red-600 text-white border-red-500",
+    dotClass: "bg-red-600",
+  },
+};
+
+export const housesCatalog: House[] = [
   {
     id: 1,
     title: "Tipe Lavanya",
@@ -332,6 +371,10 @@ const landPlotsCatalog: LandPlot[] = [
   }
 ];
 
+const getHouseAvailabilityFromData = (house: House): PlotAvailability => {
+  return house.transactionStatus ?? "available";
+};
+
 const unsplashImage = (photoId: string) =>
   `https://images.unsplash.com/${photoId}?auto=format&fit=crop&fm=jpg&q=80&w=1800`;
 
@@ -381,17 +424,40 @@ const houseTourSlides: Record<number, TourSlide[]> = {
   ],
 };
 
+const normalizeTourAngle = (angle: number) => ((angle % 360) + 360) % 360;
+
+const getTourSlideIndexFromAngle = (angle: number, slideCount: number) => {
+  if (slideCount <= 0) {
+    return 0;
+  }
+
+  const segmentSize = 360 / slideCount;
+  return Math.floor((normalizeTourAngle(angle) + segmentSize / 2) / segmentSize) % slideCount;
+};
+
 interface KatalogLengkapProps {
   onBack: () => void;
   preselectedHouseId?: number | null;
+  unitTransactionStatus?: Record<number, PlotTransactionStatus>;
+  onUnitTransactionStatusChange?: React.Dispatch<React.SetStateAction<Record<number, PlotTransactionStatus>>>;
+  onUnitBooked?: (houseId: number) => void;
+  onOpenBooking?: () => void;
 }
 
-export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLengkapProps) {
+export default function KatalogLengkap({
+  onBack,
+  preselectedHouseId,
+  unitTransactionStatus,
+  onUnitTransactionStatusChange,
+  onUnitBooked,
+  onOpenBooking,
+}: KatalogLengkapProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTag, setSelectedTag] = useState("Semua");
   const [priceRange, setPriceRange] = useState<number>(2500); // Max budget raw price slider
   const [selectedHouse, setSelectedHouse] = useState<House | null>(null);
-  const [selectedPlot, setSelectedPlot] = useState<LandPlot | null>(null);
+  const [selectedPlot, setSelectedPlot] = useState<LandPlotWithAvailability | null>(null);
+  const [internalUnitTransactionStatus, setInternalUnitTransactionStatus] = useState<Record<number, PlotTransactionStatus>>({});
   
   // Load preselected house if passed from home preview
   useEffect(() => {
@@ -407,20 +473,20 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
 
   // Virtual tour view active slide index inside detail modal
   const [activeTourSlide, setActiveTourSlide] = useState(0);
+  const [tourAngle, setTourAngle] = useState(0);
+  const [isTourDragging, setIsTourDragging] = useState(false);
   const [isVirtualTouring, setIsVirtualTouring] = useState(false);
   const [successBooking, setSuccessBooking] = useState(false);
   const [successDpPayment, setSuccessDpPayment] = useState(false);
-  const [dpPercent, setDpPercent] = useState(10);
-  const [hotspotMessage, setHotspotMessage] = useState<string | null>(null);
-
-  // Clear hotspot message on manual slide change
-  useEffect(() => {
-    setHotspotMessage(null);
-  }, [activeTourSlide]);
+  const [, setHotspotMessage] = useState<string | null>(null);
+  const tourDragStartX = useRef(0);
+  const tourDragStartAngle = useRef(0);
+  const currentUnitTransactionStatus = unitTransactionStatus ?? internalUnitTransactionStatus;
+  const setCurrentUnitTransactionStatus = onUnitTransactionStatusChange ?? setInternalUnitTransactionStatus;
 
   useEffect(() => {
     setSuccessDpPayment(false);
-    setDpPercent(10);
+    setActiveTourSlide(0);
   }, [selectedHouse?.id]);
 
   const handleHotspotClick = (type: "blue" | "red") => {
@@ -478,18 +544,59 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
     });
   }, [searchQuery, selectedTag, priceRange]);
 
-  const filteredLandPlots = useMemo(() => {
-    return landPlotsCatalog.filter((plot) => {
-      const matchesSearch =
-        plot.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        plot.block.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        plot.location.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredLandPlots = useMemo<HousingKavling[]>(() => {
+    return filteredHouses.map((house, index) => ({
+      ...house,
+      availability: currentUnitTransactionStatus[house.id] ?? "available",
+      block: `Unit-${String(index + 1).padStart(2, "0")}`,
+    }));
+  }, [filteredHouses, currentUnitTransactionStatus]);
 
-      return matchesSearch && plot.priceRaw <= priceRange;
-    });
-  }, [searchQuery, priceRange]);
+  const landPlotAvailabilityCounts = useMemo(() => {
+    return filteredLandPlots.reduce<Record<PlotAvailability, number>>(
+      (counts, plot) => {
+        counts[plot.availability] += 1;
+        return counts;
+      },
+      { available: 0, booked: 0, soldOut: 0 }
+    );
+  }, [filteredLandPlots]);
+
+  const availableLandPlotCount = landPlotAvailabilityCounts.available;
+  const totalLandPlotCount = filteredLandPlots.length;
+  const committedLandPlotCount = landPlotAvailabilityCounts.booked + landPlotAvailabilityCounts.soldOut;
 
   const tourSlides = selectedHouse ? houseTourSlides[selectedHouse.id] ?? defaultTourSlides : defaultTourSlides;
+  const activeTourFrame = tourSlides[activeTourSlide] ?? tourSlides[0];
+
+  const setTourAngleAndSlide = (nextAngle: number) => {
+    const normalizedAngle = normalizeTourAngle(nextAngle);
+    setTourAngle(normalizedAngle);
+    setActiveTourSlide(getTourSlideIndexFromAngle(normalizedAngle, tourSlides.length));
+  };
+
+  const handleTourPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    setIsTourDragging(true);
+    tourDragStartX.current = event.clientX;
+    tourDragStartAngle.current = tourAngle;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleTourPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isTourDragging) {
+      return;
+    }
+
+    const dragDistance = event.clientX - tourDragStartX.current;
+    setTourAngleAndSlide(tourDragStartAngle.current - dragDistance * 0.45);
+  };
+
+  const stopTourDragging = (event: React.PointerEvent<HTMLDivElement>) => {
+    setIsTourDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
 
   const handleBookingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -501,7 +608,18 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
 
   const handleDpPaymentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedHouse) {
+      return;
+    }
+
+    onUnitBooked?.(selectedHouse.id);
     setSuccessDpPayment(true);
+    if (onOpenBooking) {
+      setTimeout(() => {
+        setSelectedHouse(null);
+        onOpenBooking();
+      }, 1200);
+    }
     setTimeout(() => {
       setSuccessDpPayment(false);
     }, 5500);
@@ -519,6 +637,11 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
       maximumFractionDigits: 0,
     }).format(amount)} Juta`;
   };
+
+  const selectedHouseAvailability = selectedHouse
+    ? currentUnitTransactionStatus[selectedHouse.id] ?? "available"
+    : "available";
+  const selectedHouseAvailabilityMeta = plotAvailabilityMeta[selectedHouseAvailability];
 
   return (
     <section className="min-h-screen bg-brand-paper pt-32 pb-24 relative">
@@ -671,6 +794,9 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                     <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-4 py-1.5 rounded-full text-[9px] uppercase font-bold tracking-widest text-brand-teal shadow-sm border border-brand-beige">
                       {house.tag}
                     </div>
+                    <div className={`absolute top-4 right-4 backdrop-blur-md px-4 py-1.5 rounded-full text-[9px] uppercase font-bold tracking-widest shadow-sm border ${plotAvailabilityMeta[currentUnitTransactionStatus[house.id] ?? "available"].badgeClass}`}>
+                      {plotAvailabilityMeta[currentUnitTransactionStatus[house.id] ?? "available"].label}
+                    </div>
                   </div>
 
                   <div className="p-8 flex flex-col flex-1 justify-between">
@@ -738,10 +864,21 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
               <p className="text-brand-ink/50 text-sm max-w-2xl mt-3 font-light">
                 Pilih tanah kavling berdasarkan ukuran, arah hadap, akses jalan, dan posisi blok sebelum menentukan rancangan rumah.
               </p>
+              <div className="flex flex-wrap gap-3 mt-5">
+                {(["soldOut", "booked", "available"] as PlotAvailability[]).map((availability) => (
+                  <span
+                    key={availability}
+                    className="inline-flex items-center gap-2 text-[9px] uppercase tracking-widest font-bold text-brand-ink/55"
+                  >
+                    <span className={`w-3 h-3 rounded-full ${plotAvailabilityMeta[availability].dotClass}`} />
+                    {plotAvailabilityMeta[availability].label}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="bg-brand-teal text-white rounded-2xl px-5 py-4 min-w-40">
+            <div className="bg-emerald-500 text-white rounded-2xl px-5 py-4 min-w-40">
               <span className="text-[9px] uppercase tracking-widest font-bold text-white/70 block mb-1">Tersedia</span>
-              <strong className="serif text-3xl font-light">{filteredLandPlots.length}</strong>
+              <strong className="serif text-3xl font-light">{availableLandPlotCount}</strong>
               <span className="text-xs ml-1">kapling</span>
             </div>
           </div>
@@ -752,87 +889,132 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
               <p className="text-xs text-brand-ink/30 uppercase tracking-widest">Coba ubah pencarian atau batas budget.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {filteredLandPlots.map((plot, idx) => (
-                <motion.button
-                  key={plot.id}
-                  type="button"
-                  initial={{ opacity: 0, y: 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.08 }}
-                  viewport={{ once: true }}
-                  onClick={() => setSelectedPlot(plot)}
-                  className="group text-left bg-white rounded-2xl border border-brand-beige overflow-hidden shadow-sm hover:shadow-xl hover:shadow-brand-teal/5 transition-all"
-                >
-                  <div className="bg-brand-ink p-5">
-                    <div className="grid grid-cols-4 gap-2 h-36">
-                      {Array.from({ length: 12 }).map((_, cellIdx) => {
-                        const isSelected = cellIdx === plot.sitePlan.selected;
-                        const isPark = plot.sitePlan.parks.includes(cellIdx);
-                        const row = Math.floor(cellIdx / 4);
-                        const col = cellIdx % 4;
-                        const isRoad =
-                          (plot.sitePlan.road === "top" && row === 0) ||
-                          (plot.sitePlan.road === "right" && col === 3) ||
-                          (plot.sitePlan.road === "bottom" && row === 2) ||
-                          (plot.sitePlan.road === "left" && col === 0);
-                        return (
-                          <div
-                            key={cellIdx}
-                            className={`rounded-lg border flex items-center justify-center text-[8px] uppercase font-bold tracking-widest ${
-                              isSelected
-                                ? "bg-brand-terracotta text-white border-brand-terracotta"
-                              : isPark
-                                  ? "bg-brand-teal/40 text-brand-paper border-brand-teal/50"
-                                : isRoad
-                                  ? "bg-white/20 text-white/45 border-white/10"
-                                  : "bg-white/10 text-white/30 border-white/10"
-                            }`}
-                          >
-                            {isSelected ? plot.block.split("-")[1] : isPark ? "Taman" : isRoad ? "ROW" : ""}
+            <>
+              <div className="mb-8 overflow-hidden rounded-[2rem] bg-brand-ink text-white border border-white/10 shadow-2xl">
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_290px]">
+                  <div className="p-5 md:p-7">
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-6">
+                      <div>
+                        <span className="text-[9px] uppercase tracking-[0.3em] font-bold text-brand-teal block mb-2">
+                          Peta Kawasan
+                        </span>
+                        <h3 className="serif text-3xl md:text-4xl font-light text-white">
+                          Status Unit <span className="italic text-brand-terracotta">Kavling</span>
+                        </h3>
+                        <p className="text-white/45 text-xs md:text-sm leading-relaxed mt-3 max-w-2xl">
+                          Pantau posisi rumah berdasarkan status transaksi: merah untuk unit terjual, kuning untuk unit dalam booking, dan hijau untuk unit tersedia.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 w-full lg:w-[360px]">
+                        {(["soldOut", "booked", "available"] as PlotAvailability[]).map((availability) => (
+                          <div key={availability} className="rounded-2xl bg-white/5 border border-white/10 p-3 text-center">
+                            <span className={`w-2.5 h-2.5 rounded-full mx-auto mb-2 block ${plotAvailabilityMeta[availability].dotClass}`} />
+                            <strong className="serif text-2xl leading-none">{landPlotAvailabilityCounts[availability]}</strong>
+                            <span className="block mt-1 text-[7px] uppercase tracking-widest font-bold text-white/45">
+                              {plotAvailabilityMeta[availability].label}
+                            </span>
                           </div>
-                        );
-                      })}
+                        ))}
+                      </div>
                     </div>
-                    <div className="mt-4 flex items-center justify-between text-white">
-                      <span className="text-[10px] uppercase tracking-widest font-bold text-white/50">{plot.block}</span>
-                      <span className="bg-white/10 border border-white/10 rounded-full px-3 py-1 text-[9px] uppercase tracking-widest font-bold">{plot.status}</span>
+
+                    <div className="rounded-[1.75rem] bg-white/[0.06] border border-white/10 p-4 md:p-5 shadow-inner">
+                      <div className="h-10 rounded-2xl bg-white/15 border border-white/10 flex items-center justify-center text-[8px] uppercase tracking-[0.3em] font-bold text-white/45 mb-4">
+                        Gerbang Utama / ROW 12 m
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {filteredLandPlots.map((plot) => {
+                          const isAvailable = plot.availability === "available";
+                          const availabilityLabel = plotAvailabilityMeta[plot.availability].label;
+                          const lotCode = plot.block.split("-")[1];
+                          const lotTitle = plot.title.replace("Kapling ", "");
+
+                          return (
+                            <button
+                              key={plot.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedHouse(plot);
+                                setIsVirtualTouring(false);
+                                setActiveTourSlide(0);
+                              }}
+                              className={`relative min-h-36 overflow-hidden rounded-2xl border p-4 text-left transition-all hover:-translate-y-1 hover:shadow-2xl focus:outline-none focus:ring-2 focus:ring-white/70 ${plotAvailabilityMeta[plot.availability].cellClass}`}
+                            >
+                              <div className="absolute inset-0 bg-white/0 hover:bg-white/10 transition-colors" />
+                              <div className="relative flex h-full min-h-28 flex-col justify-between">
+                                <div className="flex items-start justify-between gap-3">
+                                  <span className="text-[9px] uppercase tracking-widest font-extrabold opacity-80">
+                                    {availabilityLabel}
+                                  </span>
+                                  <span className="rounded-full bg-white/20 px-2.5 py-1 text-[9px] uppercase tracking-widest font-extrabold">
+                                    {isAvailable ? "Siap" : lotCode}
+                                  </span>
+                                </div>
+                                <div>
+                                  <h4 className="serif text-xl md:text-2xl font-light leading-tight">
+                                    {lotTitle}
+                                  </h4>
+                                  <div className="mt-4 flex items-center justify-between gap-3 text-[9px] uppercase tracking-widest font-extrabold">
+                                    <span>{availabilityLabel}</span>
+                                    <span>{isAvailable ? "Siap Pilih" : `${plot.landSize} m2`}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.4fr_1fr] gap-3 mt-3">
+                        <div className="h-11 rounded-2xl bg-sky-500/25 border border-sky-400/40 flex items-center justify-center text-[8px] uppercase tracking-[0.3em] font-bold text-sky-50">
+                          Taman
+                        </div>
+                        <div className="h-11 rounded-2xl bg-white/15 border border-white/10 flex items-center justify-center text-[8px] uppercase tracking-[0.3em] font-bold text-white/45">
+                          Jalan Cluster / ROW
+                        </div>
+                        <div className="h-11 rounded-2xl bg-sky-500/25 border border-sky-400/40 flex items-center justify-center text-[8px] uppercase tracking-[0.3em] font-bold text-sky-50">
+                          Taman
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="p-6">
-                    <div className="flex items-start justify-between gap-4 mb-3">
-                      <h3 className="serif text-2xl font-light text-brand-ink group-hover:text-brand-teal transition-colors">{plot.title}</h3>
-                      <span className="text-brand-terracotta font-serif font-bold italic text-lg whitespace-nowrap">{plot.price}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-brand-ink/50 text-xs mb-5">
-                      <MapPin className="w-3.5 h-3.5 text-brand-teal shrink-0" />
-                      <span className="truncate">{plot.location}</span>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2 mb-5">
-                      <div className="bg-brand-paper border border-brand-beige rounded-xl p-3 text-center">
-                        <span className="text-[8px] uppercase tracking-widest font-bold text-brand-ink/35 block mb-1">Luas</span>
-                        <strong className="text-xs text-brand-ink">{plot.landSize} m2</strong>
-                      </div>
-                      <div className="bg-brand-paper border border-brand-beige rounded-xl p-3 text-center">
-                        <span className="text-[8px] uppercase tracking-widest font-bold text-brand-ink/35 block mb-1">Hadap</span>
-                        <strong className="text-xs text-brand-ink">{plot.direction}</strong>
-                      </div>
-                      <div className="bg-brand-paper border border-brand-beige rounded-xl p-3 text-center">
-                        <span className="text-[8px] uppercase tracking-widest font-bold text-brand-ink/35 block mb-1">Jalan</span>
-                        <strong className="text-xs text-brand-ink">{plot.roadWidth}</strong>
+                  <aside className="border-t xl:border-t-0 xl:border-l border-white/10 bg-white/[0.04] p-5 md:p-6 flex flex-col justify-between gap-6">
+                    <div>
+                      <span className="text-[9px] uppercase tracking-[0.3em] font-bold text-white/40 block mb-4">
+                        Ringkasan Status
+                      </span>
+                      <div className="space-y-3">
+                        {(["soldOut", "booked", "available"] as PlotAvailability[]).map((availability) => (
+                          <div key={availability} className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+                            <span className="inline-flex items-center gap-2 text-[9px] uppercase tracking-widest font-bold text-white/65">
+                              <span className={`w-3 h-3 rounded-full ${plotAvailabilityMeta[availability].dotClass}`} />
+                              {plotAvailabilityMeta[availability].label}
+                            </span>
+                            <strong className="serif text-xl">{landPlotAvailabilityCounts[availability]}</strong>
+                          </div>
+                        ))}
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-brand-teal">
-                      <span className="text-[10px] uppercase tracking-widest font-bold">Lihat Detail Kapling</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
+                        <span className="text-[8px] uppercase tracking-widest font-bold text-white/35 block mb-2">
+                          Total Unit
+                        </span>
+                        <strong className="serif text-3xl font-light text-white">{totalLandPlotCount}</strong>
+                      </div>
+                      <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
+                        <span className="text-[8px] uppercase tracking-widest font-bold text-white/35 block mb-2">
+                          Terisi
+                        </span>
+                        <strong className="serif text-3xl font-light text-white">{committedLandPlotCount}</strong>
+                      </div>
                     </div>
-                  </div>
-                </motion.button>
-              ))}
-            </div>
+                  </aside>
+                </div>
+              </div>
+
+            </>
           )}
         </section>
 
@@ -910,61 +1092,48 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                           exit={{ opacity: 0 }}
                           className="w-full h-full absolute inset-0 bg-brand-ink flex flex-col justify-between"
                         >
-                          {/* Simulated Interactive Panorama */}
-                          <div className="relative flex-1 bg-black overflow-hidden group">
-                            <motion.img 
-                              key={activeTourSlide}
-                              initial={{ opacity: 0, scale: 1.15, rotate: 1 }}
-                              animate={{ opacity: 1, scale: 1.05, rotate: 0 }}
-                              transition={{ duration: 1.2 }}
-                              src={tourSlides[activeTourSlide].img} 
-                              alt="Panorama view" 
-                              className="w-full h-full object-cover grayscale-[10%] opacity-85 hover:scale-100 transition-transform duration-1000"
+                          {/* Photo gallery viewer */}
+                          <div
+                            className="relative flex-1 bg-black overflow-hidden group"
+                          >
+                            <motion.img
+                              key={`${activeTourFrame.name}-${activeTourSlide}`}
+                              initial={{ opacity: 0, scale: 1.04 }}
+                              animate={{ opacity: 0.92, scale: 1 }}
+                              transition={{ duration: 0.5 }}
+                              src={activeTourFrame.img}
+                              alt={`${selectedHouse.title} ${activeTourFrame.name}`}
+                              className="w-full h-full object-cover grayscale-[6%]"
                               referrerPolicy="no-referrer"
                             />
+                            <div className="absolute inset-0 bg-gradient-to-t from-brand-ink/80 via-transparent to-brand-ink/25 pointer-events-none" />
                             
                             {/* Directional compass HUD */}
                             <div className="absolute top-6 left-6 bg-brand-ink/80 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 flex items-center gap-2">
-                              <Compass className="w-4 h-4 text-brand-terracotta animate-spin" style={{ animationDuration: '8s' }} />
-                              <span className="text-[10px] font-mono text-white/90 uppercase tracking-widest">{tourSlides[activeTourSlide].name} (360° Act.)</span>
+                              <Compass className="w-4 h-4 text-brand-terracotta" />
+                              <span className="text-[10px] font-mono text-white/90 uppercase tracking-widest">Galeri Foto Rumah</span>
                             </div>
 
-                            {/* Hotspots indicators overlay */}
-                            <button 
-                              onClick={() => handleHotspotClick("blue")}
-                              title="Klik untuk info area"
-                              className="absolute top-1/2 left-1/3 w-10 h-10 rounded-full border-4 border-white/40 bg-brand-teal/80 flex items-center justify-center animate-pulse cursor-pointer hover:bg-brand-teal hover:scale-110 active:scale-95 transition-all outline-none"
-                            >
-                              <Compass className="w-4 h-4 text-white" />
-                            </button>
+                            <div className="absolute top-6 right-6 bg-white/90 backdrop-blur-md text-brand-ink rounded-2xl px-4 py-2 text-right border border-white/40">
+                              <span className="block text-[8px] uppercase tracking-widest font-bold text-brand-ink/45">Foto</span>
+                              <strong className="font-mono text-sm">{activeTourSlide + 1} / {tourSlides.length}</strong>
+                            </div>
 
-                            <button 
-                              onClick={() => handleHotspotClick("red")}
-                              title="Klik untuk navigasi ruang"
-                              className="absolute top-1/3 right-1/4 w-10 h-10 rounded-full border-4 border-white/40 bg-brand-terracotta/80 flex items-center justify-center animate-pulse cursor-pointer hover:bg-brand-terracotta hover:scale-110 active:scale-95 transition-all outline-none"
-                            >
-                              <Compass className="w-4 h-4 text-white animate-spin" style={{ animationDuration: "6s" }} />
-                            </button>
-
-                            {/* Hotspot interaction info card */}
-                            <AnimatePresence>
-                              {hotspotMessage && (
-                                <motion.div
-                                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                                  className="absolute top-1/4 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md text-brand-ink px-6 py-4 rounded-3xl shadow-xl border border-brand-beige text-xs font-sans font-medium flex items-center justify-center gap-3.5 max-w-xs text-center z-20"
-                                >
-                                  <Sparkles className="w-5 h-5 text-brand-teal shrink-0 animate-bounce" />
-                                  <span>{hotspotMessage}</span>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-
-                            {/* Info text at top right */}
-                            <span className="absolute bottom-6 left-6 bg-brand-ink/90 backdrop-blur-md px-6 py-3 rounded-2xl border border-white/10 text-xs text-white/80 max-w-xs">
-                              <strong>Keterangan:</strong> {tourSlides[activeTourSlide].desc}
-                            </span>
+                            <div className="absolute left-6 right-6 bottom-6 bg-brand-ink/92 backdrop-blur-md rounded-3xl border border-white/10 p-4 md:p-5">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                                <div>
+                                  <span className="text-[9px] uppercase tracking-widest font-bold text-brand-teal">
+                                    {activeTourFrame.name}
+                                  </span>
+                                  <p className="text-white/70 text-xs mt-1 leading-relaxed">
+                                    {activeTourFrame.desc}
+                                  </p>
+                                </div>
+                                <span className="text-[9px] uppercase tracking-widest font-bold text-white/40">
+                                  Pilih foto di bawah
+                                </span>
+                              </div>
+                            </div>
                           </div>
 
                           {/* Navigation buttons */}
@@ -992,7 +1161,7 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                   {/* Toggle Mode Control Bar */}
                   <div className="bg-brand-ink border-t border-white/10 p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 z-10 shrink-0">
                     <span className="text-[10px] uppercase font-mono tracking-widest text-brand-paper/50">
-                      {!isVirtualTouring ? "Photo Galeri" : "Simulasi 3D Tour Aktif"}
+                      {!isVirtualTouring ? "Foto Utama" : "Galeri Foto Aktif"}
                     </span>
                     <button
                       onClick={() => setIsVirtualTouring(!isVirtualTouring)}
@@ -1003,7 +1172,7 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                       }`}
                     >
                       <Compass className="w-4 h-4" /> 
-                      {isVirtualTouring ? "Tutup Virtual Tour" : "Aktifkan Virtual Tour"}
+                      {isVirtualTouring ? "Tutup Galeri Foto" : "Lihat Galeri Foto"}
                     </button>
                   </div>
 
@@ -1023,9 +1192,67 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                       <span className="text-[10px] uppercase tracking-widest font-bold text-brand-ink/50 bg-brand-beige/50 px-3 py-1 rounded-full">
                         Suku Bunga KPR Efektif Mulai 4.2%
                       </span>
+                      <span className={`text-[10px] uppercase tracking-widest font-bold px-3 py-1 rounded-full border ${selectedHouseAvailabilityMeta.badgeClass}`}>
+                        {selectedHouseAvailabilityMeta.label}
+                      </span>
                     </div>
                   </div>
 
+                  {selectedHouseAvailability !== "available" ? (
+                    <div className={`rounded-[2rem] border p-6 md:p-8 text-center ${
+                      selectedHouseAvailability === "booked"
+                        ? "bg-amber-50 border-amber-200"
+                        : "bg-red-50 border-red-200"
+                    }`}>
+                      <div className={`mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-3xl ${
+                        selectedHouseAvailability === "booked" ? "bg-amber-400 text-brand-ink" : "bg-red-600 text-white"
+                      }`}>
+                        <ShieldCheck className="w-10 h-10" />
+                      </div>
+                      <span className={`inline-flex px-4 py-1.5 rounded-full text-[10px] uppercase tracking-widest font-bold border mb-5 ${selectedHouseAvailabilityMeta.badgeClass}`}>
+                        {selectedHouseAvailabilityMeta.label}
+                      </span>
+                      <h4 className="serif text-3xl font-light text-brand-ink mb-3">
+                        {selectedHouseAvailability === "booked" ? "Unit Sudah Dibooking" : "Unit Sudah Sold Out"}
+                      </h4>
+                      <p className="text-sm text-brand-ink/60 leading-relaxed max-w-sm mx-auto mb-6">
+                        {selectedHouseAvailability === "booked"
+                          ? `${selectedHouse.title} sudah masuk daftar booking. Lanjutkan pembayaran dari halaman Booking untuk menyelesaikan DP atau pelunasan.`
+                          : `${selectedHouse.title} sudah dibayar lunas dan tidak tersedia untuk dipilih kembali.`}
+                      </p>
+                      <div className="grid grid-cols-2 gap-3 mb-6">
+                        <div className="bg-white/70 border border-brand-beige rounded-2xl p-4">
+                          <span className="block text-[9px] uppercase tracking-widest font-bold text-brand-ink/40 mb-1">Harga Unit</span>
+                          <strong className="serif text-lg text-brand-ink">{formatRupiahFromMillions(selectedHouse.priceRaw)}</strong>
+                        </div>
+                        <div className="bg-white/70 border border-brand-beige rounded-2xl p-4">
+                          <span className="block text-[9px] uppercase tracking-widest font-bold text-brand-ink/40 mb-1">Status</span>
+                          <strong className="serif text-lg text-brand-ink">{selectedHouseAvailabilityMeta.label}</strong>
+                        </div>
+                      </div>
+                      {selectedHouseAvailability === "booked" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedHouse(null);
+                            onOpenBooking?.();
+                          }}
+                          className="w-full bg-brand-ink text-white py-4 rounded-xl text-[10px] uppercase tracking-widest font-bold hover:bg-brand-teal transition-colors flex items-center justify-center gap-2"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" /> Lanjutkan Pembayaran
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedHouse(null)}
+                          className="w-full bg-red-600 text-white py-4 rounded-xl text-[10px] uppercase tracking-widest font-bold hover:bg-brand-ink transition-colors"
+                        >
+                          Tutup Detail Sold Out
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
                   {/* Description Box */}
                   <div className="mb-8">
                     <h4 className="text-[10px] uppercase tracking-widest font-bold text-brand-ink/40 mb-3">Deskripsi Produk</h4>
@@ -1137,7 +1364,7 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                     </form>
                   </div>
 
-                  {/* DP payment simulation */}
+                  {/* Payment simulation updates the kavling status in the site plan. */}
                   <div className="mt-6 bg-white border border-brand-beige rounded-2xl p-6 relative overflow-hidden">
                     <AnimatePresence>
                       {successDpPayment && (
@@ -1148,12 +1375,12 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                           className="absolute inset-0 bg-brand-ink flex flex-col items-center justify-center p-6 text-center text-white z-10"
                         >
                           <ShieldCheck className="w-12 h-12 text-brand-teal mb-3" />
-                          <h4 className="serif text-2xl font-light italic mb-2">DP Berhasil Dicatat!</h4>
+                          <h4 className="serif text-2xl font-light italic mb-2">Booking Berhasil Dicatat!</h4>
                           <p className="text-[10px] uppercase tracking-widest text-brand-paper/80 leading-relaxed font-bold max-w-sm mb-4">
-                            Pembayaran kartu untuk unit {selectedHouse.title} telah masuk ke simulasi pencatatan HomePath.
+                            Unit {selectedHouse.title} kini masuk status sudah booking dan akan tampil di menu Booking.
                           </p>
                           <div className="text-[10px] px-4 py-2 bg-white/10 rounded-full font-mono">
-                            REF RK-{selectedHouse.id}{dpPercent}-2026
+                            REF HP-{selectedHouse.id}-BOOKING-2026
                           </div>
                         </motion.div>
                       )}
@@ -1161,102 +1388,25 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
 
                     <div className="flex items-center gap-2 mb-1">
                       <CreditCard className="w-4 h-4 text-brand-teal" />
-                      <h4 className="text-[10px] uppercase tracking-widest font-bold text-brand-teal">Pembayaran DP Unit</h4>
+                      <h4 className="text-[10px] uppercase tracking-widest font-bold text-brand-teal">Booking Unit Rumah</h4>
                     </div>
                     <p className="text-xs text-brand-ink/50 mb-5 uppercase tracking-tighter">
-                      Pilih nominal DP dan lengkapi pembayaran kartu untuk mengamankan unit pilihan.
+                      Klik booking untuk memasukkan unit ke daftar booking. Pembayaran kartu dilakukan dari menu Booking.
                     </p>
 
-                    <form onSubmit={handleDpPaymentSubmit} className="space-y-5">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <form onSubmit={handleDpPaymentSubmit} className="space-y-4">
+                      <div className="rounded-2xl bg-amber-400 text-brand-ink border border-amber-300 p-4 text-center shadow-lg shadow-amber-950/10">
+                        <span className="block text-[10px] uppercase tracking-widest font-bold">Booking</span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="bg-brand-paper border border-brand-beige rounded-xl p-4">
                           <span className="text-[9px] uppercase tracking-widest font-bold text-brand-ink/40 block mb-1">Harga Unit</span>
                           <strong className="serif text-base md:text-lg leading-tight text-brand-ink break-words">{formatRupiahFromMillions(selectedHouse.priceRaw)}</strong>
                         </div>
                         <div className="bg-brand-paper border border-brand-beige rounded-xl p-4">
-                          <span className="text-[9px] uppercase tracking-widest font-bold text-brand-ink/40 block mb-1">DP Dipilih</span>
-                          <strong className="serif text-lg text-brand-ink">{dpPercent}%</strong>
-                        </div>
-                        <div className="bg-brand-teal text-white rounded-xl p-4">
-                          <span className="text-[9px] uppercase tracking-widest font-bold text-white/70 block mb-1">Total DP</span>
-                          <strong className="serif text-base md:text-lg leading-tight break-words">{formatRupiahFromMillions((selectedHouse.priceRaw * dpPercent) / 100)}</strong>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] uppercase tracking-widest font-bold text-brand-ink/40 mb-2 block">
-                          Pilihan DP
-                        </label>
-                        <div className="grid grid-cols-4 gap-2">
-                          {[5, 10, 15, 20].map((percent) => (
-                            <button
-                              key={percent}
-                              type="button"
-                              onClick={() => setDpPercent(percent)}
-                              className={`h-11 rounded-xl text-[10px] uppercase tracking-widest font-bold border transition-all flex items-center justify-center gap-1.5 ${
-                                dpPercent === percent
-                                  ? "bg-brand-teal text-white border-brand-teal"
-                                  : "bg-white text-brand-ink/60 border-brand-beige hover:border-brand-teal"
-                              }`}
-                            >
-                              {dpPercent === percent && <Check className="w-3 h-3" />}
-                              {percent}%
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <h5 className="text-sm font-bold text-brand-ink mb-3">Metode pembayaran</h5>
-                        <button
-                          type="button"
-                          className="w-full sm:w-1/2 bg-white border-2 border-brand-beige shadow-sm rounded-2xl p-4 text-left flex flex-col gap-3 cursor-default"
-                        >
-                          <CreditCard className="w-6 h-6 text-brand-ink" />
-                          <span className="text-sm font-bold text-brand-ink">Kartu</span>
-                        </button>
-
-                        <div className="mt-4 space-y-3">
-                          <div className="relative">
-                            <input
-                              type="text"
-                              required
-                              inputMode="numeric"
-                              maxLength={19}
-                              placeholder="Nomor kartu"
-                              className="w-full bg-brand-paper border border-brand-beige rounded-2xl h-16 pl-5 pr-32 text-sm font-semibold text-brand-ink outline-none focus:ring-1 focus:ring-brand-teal placeholder:text-brand-ink/45"
-                            />
-                            <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                              <span className="bg-blue-700 text-white text-[8px] font-bold px-1.5 py-1 rounded-sm">VISA</span>
-                              <span className="bg-black text-white text-[8px] font-bold px-1.5 py-1 rounded-sm">MC</span>
-                              <span className="bg-green-600 text-white text-[8px] font-bold px-1.5 py-1 rounded-sm">JCB</span>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <input
-                              type="text"
-                              required
-                              inputMode="numeric"
-                              maxLength={5}
-                              placeholder="Tanggal kedaluwarsa"
-                              className="w-full bg-brand-paper border border-brand-beige rounded-2xl h-16 px-5 text-sm font-semibold text-brand-ink outline-none focus:ring-1 focus:ring-brand-teal placeholder:text-brand-ink/45"
-                            />
-                            <div className="relative">
-                              <input
-                                type="text"
-                                required
-                                inputMode="numeric"
-                                maxLength={4}
-                                placeholder="Kode keamanan"
-                                className="w-full bg-brand-paper border border-brand-beige rounded-2xl h-16 pl-5 pr-16 text-sm font-semibold text-brand-ink outline-none focus:ring-1 focus:ring-brand-teal placeholder:text-brand-ink/45"
-                              />
-                              <div className="absolute right-5 top-1/2 -translate-y-1/2 text-brand-ink/55 flex items-center">
-                                <CreditCard className="w-7 h-7" />
-                                <span className="-ml-4 mt-3 text-[8px] font-bold bg-brand-paper px-0.5">123</span>
-                              </div>
-                            </div>
-                          </div>
+                          <span className="text-[9px] uppercase tracking-widest font-bold text-brand-ink/40 block mb-1">Transaksi</span>
+                          <strong className="serif text-lg text-brand-ink">Booking</strong>
                         </div>
                       </div>
 
@@ -1264,10 +1414,12 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                         type="submit"
                         className="w-full bg-brand-ink text-white py-4 rounded-xl text-[10px] uppercase tracking-widest font-bold hover:bg-brand-teal transition-colors flex items-center justify-center gap-2"
                       >
-                        <FileText className="w-3.5 h-3.5" /> Bayar DP Sekarang
+                        <FileText className="w-3.5 h-3.5" /> Booking Sekarang
                       </button>
                     </form>
                   </div>
+                    </>
+                  )}
 
                 </div>
 
@@ -1331,18 +1483,29 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                             key={cellIdx}
                             className={`rounded-xl border flex items-center justify-center text-[9px] uppercase tracking-widest font-bold ${
                               isSelected
-                                ? "bg-brand-terracotta text-white border-brand-terracotta shadow-lg shadow-brand-terracotta/20"
+                                ? plotAvailabilityMeta[selectedPlot.availability].cellClass
                                 : isRoad
                                   ? "bg-white/20 border-white/10 text-white/45"
                                   : isGreen
-                                    ? "bg-brand-teal/45 border-brand-teal/50 text-white"
-                                    : "bg-white/10 border-white/10 text-white/30"
+                                    ? "bg-sky-500/25 border-sky-400/40 text-sky-50"
+                                    : plotAvailabilityMeta.available.cellClass
                             }`}
                           >
-                            {isSelected ? selectedPlot.block : isRoad ? "ROW" : isGreen ? "Taman" : ""}
+                            {isSelected ? selectedPlot.block : isRoad ? "ROW" : isGreen ? "Taman" : plotAvailabilityMeta.available.label}
                           </div>
                         );
                       })}
+                    </div>
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      {(["soldOut", "booked", "available"] as PlotAvailability[]).map((availability) => (
+                        <span
+                          key={availability}
+                          className="inline-flex items-center gap-2 text-[8px] uppercase tracking-widest font-bold text-white/50"
+                        >
+                          <span className={`w-2.5 h-2.5 rounded-full ${plotAvailabilityMeta[availability].dotClass}`} />
+                          {plotAvailabilityMeta[availability].label}
+                        </span>
+                      ))}
                     </div>
                     <div className="mt-5 grid grid-cols-3 gap-3 text-center">
                       <div className="rounded-2xl bg-white/5 border border-white/10 p-3">
@@ -1373,6 +1536,9 @@ export default function KatalogLengkap({ onBack, preselectedHouseId }: KatalogLe
                       </span>
                       <span className="text-[10px] uppercase tracking-widest font-bold text-brand-ink/50 bg-brand-beige/50 px-3 py-1 rounded-full">
                         {selectedPlot.certificate}
+                      </span>
+                      <span className={`text-[10px] uppercase tracking-widest font-bold px-3 py-1 rounded-full border ${plotAvailabilityMeta[selectedPlot.availability].badgeClass}`}>
+                        {plotAvailabilityMeta[selectedPlot.availability].label}
                       </span>
                     </div>
                   </div>

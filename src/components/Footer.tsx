@@ -1,4 +1,5 @@
-import { Home, Instagram, Facebook, Twitter, Mail, Phone, MapPin } from "lucide-react";
+import { Instagram, Facebook, Mail, Phone, MapPin } from "lucide-react";
+import homePathLogo from "../assets/images/homepath-logo-mark.png";
 
 export default function Footer() {
   return (
@@ -8,12 +9,11 @@ export default function Footer() {
           {/* Brand */}
           <div className="space-y-6">
             <div className="flex items-center gap-2">
-              <div className="w-10 h-10 bg-brand-teal rounded-full flex items-center justify-center">
-                <Home className="text-white w-5 h-5" />
-              </div>
-              <span className="text-xl font-serif font-bold tracking-tight text-brand-paper uppercase">
-                Rumah<span className="text-brand-teal">Kita</span>
-              </span>
+              <img
+                src={homePathLogo}
+                alt="HomePath"
+                className="h-16 w-16 object-contain"
+              />
             </div>
             <p className="text-brand-paper/40 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs">
               Membangun hunian masa depan yang mengedepankan kualitas, estetika, dan keberlanjutan. 

@@ -65,7 +65,7 @@ export default function AIChat() {
                   <Bot className="w-6 h-6" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-sm">NusaIndah AI</h4>
+                  <h4 className="font-bold text-sm">HomePath AI</h4>
                   <p className="text-[10px] text-white/60 uppercase tracking-widest">Asisten Virtual</p>
                 </div>
               </div>

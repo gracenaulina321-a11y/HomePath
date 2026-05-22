@@ -1,10 +1,13 @@
 import { useState, useEffect } from "react";
-import { Menu, X, Home, LogOut } from "lucide-react";
+import { Menu, X, LogOut } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import homePathLogo from "../assets/images/homepath-logo-mark.png";
+
+type AppView = "home" | "catalog" | "booking";
 
 interface NavbarProps {
-  currentView: "home" | "catalog";
-  onViewChange: (view: "home" | "catalog") => void;
+  currentView: AppView;
+  onViewChange: (view: AppView) => void;
   onLogout?: () => void;
 }
 
@@ -24,6 +27,7 @@ export default function Navbar({ currentView, onViewChange, onLogout }: NavbarPr
   const navLinks = [
     { name: "Beranda", view: "home" as const, href: "#hero" },
     { name: "Katalog", view: "catalog" as const, href: "#units" },
+    { name: "Booking", view: "booking" as const, href: "#booking" },
     { name: "Fasilitas", view: "home" as const, href: "#facilities" },
     { name: "Tentang Kami", view: "home" as const, href: "#about" },
   ];
@@ -31,6 +35,8 @@ export default function Navbar({ currentView, onViewChange, onLogout }: NavbarPr
   useEffect(() => {
     if (currentView === "catalog") {
       setActiveLink("Katalog");
+    } else if (currentView === "booking") {
+      setActiveLink("Booking");
     }
   }, [currentView]);
 
@@ -56,7 +62,7 @@ export default function Navbar({ currentView, onViewChange, onLogout }: NavbarPr
   return (
     <nav
       className={`fixed top-0 left-0 w-full z-50 transition-all duration-300 ${
-        isScrolled || currentView === "catalog" ? "bg-brand-paper/95 backdrop-blur-md shadow-sm py-4 border-b border-brand-beige" : "bg-transparent py-6"
+        isScrolled || currentView !== "home" ? "bg-brand-paper/95 backdrop-blur-md shadow-sm py-4 border-b border-brand-beige" : "bg-transparent py-6"
       }`}
     >
       <div className="container mx-auto px-6 flex justify-between items-center">
@@ -64,9 +70,11 @@ export default function Navbar({ currentView, onViewChange, onLogout }: NavbarPr
           className="flex items-center gap-2 cursor-pointer group"
           onClick={handleLogoClick}
         >
-          <div className="w-8 h-8 bg-brand-teal rounded-full flex items-center justify-center group-hover:scale-105 transition-transform">
-            <Home className="text-white w-4 h-4" />
-          </div>
+          <img
+            src={homePathLogo}
+            alt="HomePath"
+            className="h-12 w-12 object-contain transition-transform group-hover:scale-105"
+          />
           <span className="text-xl font-serif font-bold tracking-tight text-brand-ink uppercase">
             Home<span className="text-brand-teal">Path</span>
           </span>
